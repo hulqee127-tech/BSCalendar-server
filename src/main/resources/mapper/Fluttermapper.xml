@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.calendar.api.FlutterMapper">  
+ 
+	<select id="getPwd" >
+		SELECT 
+			MEM_PWD 
+		FROM 
+			EG_MEMBER 
+		WHERE MEM_ID=#{param1} AND MEM_DEL_FLAG='N'
+	</select>
+	
+	<select id="getLoginInfo" resultType="com.calendar.api.FlutterDTO">
+		SELECT 
+			MEM_IDX, 
+			MEM_ID, 
+			MEM_POSITION, 
+			MEM_DEPART, 
+			DATE_FORMAT(MEM_REGDATE,'%Y-%m-%d %H:%i:%S') MEM_REGDATE, 
+			MEM_DEL_FLAG 
+		FROM 
+			EG_MEMBER 
+		WHERE MEM_ID=#{param1} AND MEM_DEL_FLAG='N'
+	</select>
+	
+	<select id="getPrjList" resultType="com.calendar.api.FlutterDTO">
+		SELECT
+			TM.TEAM_IDX,
+			TM.TEAM_NAME, 
+			TM.MEM_ID, 
+			TM.TEAM_SDATE, 
+			TM.TEAM_EDATE, 
+			IF(TM.TEAM_CON_FLAG='N','진행중','완료') TEAM_CON_FLAG 
+		FROM 
+			EG_TEAM TM, EG_MAPP MP
+		WHERE 
+			MP.MEM_ID = #{param1}
+			AND TM.TEAM_IDX = MP.TEAM_IDX
+			AND TM.TEAM_DEL_FLAG='N'
+			AND MP.MAPP_DEL_FLAG='N'
+	</select>
+	
+	<select id="getPrjView" resultType="com.calendar.api.FlutterDTO">
+		SELECT * from (
+			SELECT WORKS_IDX, TEAM_IDX,	MEM_ID ,WORKS_HIDE,
+				DATE_FORMAT(WORKS_SDATE,'%Y-%m-%d') WORKS_SDATE, 
+				DATE_FORMAT(WORKS_EDATE,'%Y-%m-%d') WORKS_EDATE, 
+				IF(WORKS_FIN_FLAG='N','진행중','완료') WORKS_FIN_FLAG, 
+				IF(WORKS_DEL_FLAG='N','진행중','삭제') WORKS_DEL_FLAG
+			FROM 
+				EG_WORKS 
+			WHERE 
+				TEAM_IDX = ${param1}
+			AND MEM_ID != #{param2}
+			and WORKS_HIDE = 'N'
+		UNION
+			SELECT WORKS_IDX, TEAM_IDX,	MEM_ID ,WORKS_HIDE,
+				DATE_FORMAT(WORKS_SDATE,'%Y-%m-%d') WORKS_SDATE, 
+				DATE_FORMAT(WORKS_EDATE,'%Y-%m-%d') WORKS_EDATE, 
+				IF(WORKS_FIN_FLAG='N','진행중','완료') WORKS_FIN_FLAG, 
+				IF(WORKS_DEL_FLAG='N','진행중','삭제') WORKS_DEL_FLAG
+			FROM 
+				EG_WORKS 
+			WHERE 
+				TEAM_IDX = ${param1}
+			AND MEM_ID = #{param2}
+			AND WORKS_DEL_FLAG = 'N'
+		) TA ORDER BY WORKS_IDX ASC
+	</select>
+	
+	<update id="prjComplete">
+		UPDATE EG_TEAM SET TEAM_CON_FLAG='Y' WHERE TEAM_IDX = #{param1};
+	</update>
+	
+	<insert id="prjInsert">
+		INSERT INTO EG_TEAM (TEAM_NAME, TEAM_SDATE, TEAM_EDATE, MEM_ID) 
+			VALUES (#{param2},#{param3},#{param4},#{param1})
+	</insert>
+	
+	<select id="prjselect">
+		SELECT MAX(TEAM_IDX) TEAM_IDX FROM EG_TEAM WHERE MEM_ID=#{param1}
+	</select>
+	
+	<insert id="prjMapInsert">
+		INSERT INTO EG_MAPP (TEAM_IDX, MEM_ID) VALUES (${param1},#{param2})
+	</insert>
+	
+	<select id="prjUpdateData" resultType="com.calendar.api.FlutterDTO">
+		SELECT 
+			TEAM_IDX, MEM_ID, TEAM_NAME, TEAM_SDATE, TEAM_EDATE 
+		FROM 
+			EG_TEAM WHERE TEAM_IDX=#{param1}
+	</select>
+	
+	<update id="prjUpdate">
+		UPDATE EG_TEAM SET 
+			TEAM_NAME=#{param3}, 
+			TEAM_SDATE=#{param4},
+			TEAM_EDATE=#{param5}
+		WHERE TEAM_IDX = #{param1};
+	</update>
+	
+	<update id="prjDelete">
+		UPDATE EG_TEAM SET TEAM_DEL_FLAG='Y' WHERE TEAM_IDX = #{param1};
+	</update>
+
+	<!-- <select id="prjAllMember" resultType="com.calendar.api.FlutterMemberDTO"> -->
+	<select id="prjAllMember" resultType="com.calendar.api.FlutterDTO">
+		SELECT 
+			MEMBER.MEM_ID, MEMBER.MEM_NAME
+		FROM 
+			EG_MEMBER MEMBER
+		WHERE MEMBER.MEM_ID NOT IN (SELECT MEM_ID FROM EG_MAPP WHERE TEAM_IDX=#{param1} AND MAPP_DEL_FLAG='N')
+		ORDER BY MEMBER.MEM_IDX
+	</select>
+	
+	<select id="prjMember" resultType="com.calendar.api.FlutterDTO">
+		<!-- SELECT 
+			MEMBER.MEM_ID, MEMBER.MEM_NAME
+		FROM 
+			EG_MEMBER MEMBER
+		WHERE MEMBER.MEM_ID IN (SELECT MEM_ID FROM EG_MAPP WHERE TEAM_IDX=#{param1} AND MAPP_DEL_FLAG='N')
+		ORDER BY MEMBER.MEM_IDX -->
+		
+		
+		SELECT 
+			MEMBER.MEM_ID, MEMBER.MEM_NAME
+		FROM 
+			EG_MEMBER MEMBER
+		WHERE MEMBER.MEM_ID IN (
+			SELECT 
+				MEM_ID 
+			FROM 
+				EG_MAPP 
+			WHERE TEAM_IDX=#{param1} AND MAPP_DEL_FLAG='N' and MEM_ID in (
+				SELECT 
+					MAPP.MEM_ID 
+				FROM 
+					EG_MAPP MAPP, EG_TEAM TEAM 
+				WHERE MAPP.TEAM_IDX=#{param1} AND MAPP.MAPP_DEL_FLAG='N' AND MAPP.MEM_ID NOT IN(
+					SELECT 
+						MEM_ID 
+					FROM 
+						EG_TEAM 
+					WHERE TEAM_IDX=#{param1}
+				) GROUP BY MAPP.MEM_ID
+			)
+		) ORDER BY MEMBER.MEM_IDX
+		
+		
+		
+	</select>
+	
+	<insert id="prjMemberIN">
+		INSERT INTO EG_MAPP (TEAM_IDX, MEM_ID) VALUES (${param1},#{param2})
+	</insert>
+	
+	<insert id="prjMemberOUT">
+		UPDATE EG_MAPP SET MAPP_DEL_FLAG='Y' WHERE TEAM_IDX=${param1} AND MEM_ID in (${param2})
+	</insert>
+	
+	<insert id="workInsert">
+		INSERT INTO EG_WORKS (TEAM_IDX, MEM_ID, WORKS_COMMENT, WORKS_HIDE, WORKS_ARLAM, WORKS_ARLAM_DATE, WORKS_SDATE, WORKS_EDATE) 
+			VALUES (${param1},#{param2},#{param3},#{param4},#{param5},#{param6},#{param7},#{param8})
+	</insert>
+	
+	<update id="workUpdate">
+		UPDATE EG_WORKS 
+			SET 
+				WORKS_COMMENT = #{param3},
+				WORKS_HIDE = #{param4},
+				WORKS_ARLAM = #{param5},
+				WORKS_ARLAM_DATE = #{param6},
+				WORKS_SDATE = #{param7},
+				WORKS_EDATE = #{param8}
+		WHERE WORKS_IDX = ${param9}
+	</update>
+	
+	<update id="workComplete">
+		UPDATE EG_WORKS SET WORKS_FIN_FLAG='Y' WHERE WORKS_IDX = ${param1}
+	</update>
+	
+	<update id="workDelete">
+		UPDATE EG_WORKS SET WORKS_DEL_FLAG='Y' WHERE WORKS_IDX = ${param1}
+	</update>
+	
+	<select id="workDetail">
+		SELECT 
+			WORKS_IDX, TEAM_IDX, MEM_ID, WORKS_COMMENT, 
+			DATE_FORMAT(WORKS_SDATE,'%Y-%m-%d') WORKS_SDATE, 
+			DATE_FORMAT(WORKS_EDATE,'%Y-%m-%d') WORKS_EDATE,
+			DATE_FORMAT(WORKS_ARLAM_DATE,'%Y-%m-%d') WORKS_ARLAM_DATE,
+			WORKS_ARLAM, WORKS_HIDE
+		FROM 
+			EG_WORKS
+		WHERE WORKS_IDX= ${param1}
+	</select>
+	
+	<select id="replyData" resultType="com.calendar.api.FlutterDTO">
+		SELECT 
+			REPLY_IDX, MEM_ID, REPLY_COMMENT, DATE_FORMAT(REPLY_REGDATE,'%Y-%m-%d') REPLY_REGDATE 
+		FROM 
+			EG_REPLY 
+		WHERE WORKS_IDX = ${param1};
+	</select>
+	
+	<delete id="replyDelete">
+		DELETE FROM EG_REPLY WHERE REPLY_IDX = ${param1}
+	</delete>
+	
+	<insert id="replyInsert">
+		INSERT INTO EG_REPLY (WORKS_IDX, MEM_ID, REPLY_COMMENT) 
+			VALUES (${param1},#{param3},#{param2})
+	</insert>
+
+</mapper>
